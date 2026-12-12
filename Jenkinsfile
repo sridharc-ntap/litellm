@@ -34,6 +34,7 @@ pipeline {
     GITOPS_GITHUB_REPO = 'sridharc-ntap/gitops'
     LITELLM_GIT_SSH = 'git@github.com:sridharc-ntap/litellm.git'
     GITOPS_GIT_SSH = 'git@github.com:sridharc-ntap/gitops.git'
+    LITELLM_TEST_MODEL = 'gemini-3.5-flash-lite'
   }
 
   stages {
