@@ -138,13 +138,13 @@ pipeline {
             parameters: [
               string(
                 name: 'LITELLM_IMAGE_TAG',
-                defaultValue: 'v1.112.0',
-                description: 'Example: v1.112.0'
+                defaultValue: 'v1.112.1',
+                description: 'Example: v1.112.1'
               )
             ]
           )
           if (!(selectedTag ==~ /v[0-9]+\.[0-9]+\.[0-9]+([\-][0-9A-Za-z.-]+)?/)) {
-            error('Image tag must be a valid version such as v1.112.0')
+            error('Image tag must be a valid version such as v1.112.1')
           }
           env.LITELLM_IMAGE_TAG = selectedTag
         }
