@@ -3,6 +3,7 @@ import unittest
 import json
 import urllib.request
 import urllib.error
+import http.cookiejar
 
 class TestLiteLLMChatCompletion(unittest.TestCase):
     @classmethod
@@ -10,8 +11,13 @@ class TestLiteLLMChatCompletion(unittest.TestCase):
         cls.base_url = os.environ.get("LITELLM_TEST_BASE_URL", "http://localhost:4000").rstrip("/")
         cls.api_key = os.environ.get("LITELLM_TEST_API_KEY", "sk-test-key")
         cls.model = os.environ.get("LITELLM_TEST_MODEL", "gpt-3.5-turbo")
+
+        # Setup cookie jar to automatically handle cookie challenges / WAF redirects
+        cls.cookie_jar = http.cookiejar.CookieJar()
+        cls.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cls.cookie_jar))
+
         print("=" * 60)
-        print(f"🚀 Starting LiteLLM Chat Completion Test Suite")
+        print(f"🚀 Starting LiteLLM Chat Completion Test Suite (Cookie-Aware)")
         print(f"   Target Base URL : {cls.base_url}")
         print(f"   Target Model    : {cls.model}")
         print("=" * 60)
@@ -20,7 +26,8 @@ class TestLiteLLMChatCompletion(unittest.TestCase):
         url = f"{self.base_url}{endpoint}"
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}"
+            "Authorization": f"Bearer {self.api_key}",
+            "User-Agent": "LiteLLM-CI-TestClient/1.0"
         }
         data = json.dumps(payload).encode("utf-8") if payload else None
         req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -30,11 +37,22 @@ class TestLiteLLMChatCompletion(unittest.TestCase):
             print(f"[Payload]: {json.dumps(payload, indent=2)}")
 
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            # First request (might receive HTML cookie challenge)
+            with self.opener.open(req, timeout=30) as resp:
                 status = resp.status
                 body = resp.read().decode("utf-8")
                 print(f"[HTTP Response] Status: {status}")
                 print(f"[Response Body Preview]: {body[:500]}...")
+
+                # If gateway returned the JS cookie challenge HTML, make a second request
+                # now that the cookie jar has stored the cookie.
+                if "<title>Please wait...</title>" in body or "document.cookie" in body:
+                    print("🍪 Gateway cookie challenge detected. Re-sending request with stored cookies...")
+                    with self.opener.open(req, timeout=30) as retry_resp:
+                        status = retry_resp.status
+                        body = retry_resp.read().decode("utf-8")
+                        print(f"[Retry HTTP Response] Status: {status}")
+                        print(f"[Retry Response Body Preview]: {body[:500]}...")
 
                 try:
                     parsed_json = json.loads(body) if body else {}
