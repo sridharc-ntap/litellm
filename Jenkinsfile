@@ -8,7 +8,7 @@ spec:
   serviceAccountName: jenkins-agent
   containers:
     - name: jnlp
-      image: jenkins/inbound-agent:latest-jdk17
+      image: jenkins/inbound-agent:latest-jdk21
       tty: true
     - name: python
       image: python:3.12-alpine
