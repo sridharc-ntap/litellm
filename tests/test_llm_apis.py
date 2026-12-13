@@ -65,8 +65,7 @@ class TestLiteLLMChatCompletion(unittest.TestCase):
                 {"role": "system", "content": "You are a helpful test assistant."},
                 {"role": "user", "content": "Say 'TEST_SUCCESS' and nothing else."}
             ],
-            "max_tokens": 15,
-            "temperature": 0.0
+            "max_tokens": 2000,
         }
 
         status, data = self._make_request(endpoint, payload=payload, method="POST")
