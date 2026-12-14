@@ -19,7 +19,6 @@ spec:
 pipeline {
   agent {
     kubernetes {
-      label 'litellm-ci'
       yaml podTemplateYaml
     }
   }
@@ -30,11 +29,12 @@ pipeline {
   }
 
   environment {
-    LITELLM_GITHUB_REPO = 'sridharc-ntap/litellm'
-    GITOPS_GITHUB_REPO = 'sridharc-ntap/gitops'
-    LITELLM_GIT_SSH = 'git@github.com:sridharc-ntap/litellm.git'
-    GITOPS_GIT_SSH = 'git@github.com:sridharc-ntap/gitops.git'
+    LITELLM_GITHUB_REPO = 'sridharac-ntap/litellm'
+    GITOPS_GITHUB_REPO = 'sridharac-ntap/gitops'
+    LITELLM_GIT_SSH = 'git@github.com:sridharac-ntap/litellm.git'
+    GITOPS_GIT_SSH = 'git@github.com:sridharac-ntap/gitops.git'
     LITELLM_TEST_MODEL = 'gemini-3.5-flash-lite'
+    LITELLM_TEST_BASE_URL = 'http://dev-litellm-gateway.litellm-dev.svc.cluster.local:4000'
   }
 
   stages {
@@ -55,7 +55,7 @@ pipeline {
           script {
             if (env.CHANGE_ID) {
               withCredentials([
-                string(credentialsId: 'litellm-status-token', variable: 'GITHUB_STATUS_TOKEN')
+                usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
               ]) {
                 sh '''
                   set -eu
@@ -85,7 +85,7 @@ pipeline {
               def status = currentBuild.currentResult == 'SUCCESS' ? 'success' :
                 (currentBuild.currentResult == 'ABORTED' ? 'error' : 'failure')
               withCredentials([
-                string(credentialsId: 'litellm-status-token', variable: 'GITHUB_STATUS_TOKEN')
+                usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
               ]) {
                 container('python') {
                   withEnv(["TEST_STATUS=${status}"]) {
@@ -111,7 +111,7 @@ pipeline {
       steps {
         container('python') {
           withCredentials([
-            string(credentialsId: 'litellm-pr-token', variable: 'GITHUB_TOKEN')
+            usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
           ]) {
             sh '''
               set -eu
@@ -119,7 +119,7 @@ pipeline {
                 "$LITELLM_GITHUB_REPO" \
                 dev master \
                 "Promote tested dev to master" \
-                "Automatically created after the LiteLLM Chat Completions, Embeddings, and Health Check API tests passed."
+                "Automatically created after the LiteLLM Chat Completions API tests passed."
             '''
           }
         }
@@ -260,8 +260,7 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                     "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"
                   ]) {
                     withCredentials([
-                      string(credentialsId: 'gitops-pr-token', variable: 'GITHUB_TOKEN'),
-                      string(credentialsId: 'staging-approver-token', variable: 'GITHUB_APPROVER_TOKEN')
+                      usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
                     ]) {
                       sh '''
                         set -eu
@@ -315,7 +314,7 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                 "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"
               ]) {
                 withCredentials([
-                  string(credentialsId: 'gitops-pr-token', variable: 'GITHUB_TOKEN')
+                  usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
                 ]) {
                   sh '''
                     set -eu
