@@ -35,7 +35,7 @@ This repository folder (`litellm`) holds the automated test suite, CI/CD pipelin
 - When a release or tested build runs on `master`:
   - An interactive prompt asks the release engineer to select the validated GHCR LiteLLM image tag (e.g. `v1.112.0`).
   - Jenkins creates a matching Git release tag (`v1.0.X`) across both repositories.
-  - Automatically updates `deploy/helm/litellm/values/values-gcp-staging.yaml` in the GitOps repository (`sridharac-ntap/gitops`).
+  - Automatically updates `deploy/helm/litellm/values/values-gcp-staging.yaml` in the GitOps repository (`sridharc-ntap/gitops`).
   - Automatically opens, approves, and merges the Staging PR so staging deployments update immediately.
 
 ### 4. Production Deployment with Staging Soaking Period & Manual Approval
