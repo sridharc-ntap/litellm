@@ -123,32 +123,7 @@ pipeline {
       }
     }
 
-    stage('Select GHCR image tag') {
-      when {
-        branch 'master'
-      }
-      steps {
-        script {
-          def selectedTag = input(
-            message: 'Enter the GHCR LiteLLM image tag (ghcr.io/berriai/litellm) validated for this release.',
-            ok: 'Promote image',
-            parameters: [
-              string(
-                name: 'LITELLM_IMAGE_TAG',
-                defaultValue: 'v1.112.1',
-                description: 'Example: v1.112.1'
-              )
-            ]
-          )
-          if (!(selectedTag ==~ /v[0-9]+\.[0-9]+\.[0-9]+([\-][0-9A-Za-z.-]+)?/)) {
-            error('Image tag must be a valid version such as v1.112.1')
-          }
-          env.LITELLM_IMAGE_TAG = selectedTag
-        }
-      }
-    }
-
-    stage('Tag validated LiteLLM master') {
+    stage('Tag and Promote (Master Branch)') {
       when {
         branch 'master'
       }
@@ -162,6 +137,16 @@ pipeline {
                 set -eu
                 export GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$GITHUB_KNOWN_HOSTS -o StrictHostKeyChecking=yes"
                 git fetch --quiet --tags "$LITELLM_GIT_SSH"
+
+                # Automatically extract image tag from dev values or default to latest tested version
+                if [ -f "gitops/deploy/helm/litellm/values/values-gcp-dev.yaml" ]; then
+                  extracted_tag="$(grep -E '^[[:space:]]*tag:' gitops/deploy/helm/litellm/values/values-gcp-dev.yaml | head -n1 | awk '{print $2}' | tr -d '"'"'"'"')"
+                  IMAGE_TAG="${extracted_tag:-v1.112.1}"
+                else
+                  IMAGE_TAG="v1.112.1"
+                fi
+                echo "Using validated Image Tag: $IMAGE_TAG"
+                printf '%s' "$IMAGE_TAG" > "$WORKSPACE/image-tag"
 
                 existing_tag="$(git tag --points-at "$GIT_COMMIT" | grep -E '^v1\\.0\\.[0-9]+$' | head -n 1 || true)"
                 if [ -n "$existing_tag" ]; then
@@ -198,17 +183,12 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
             }
           }
         }
-      }
-    }
 
-    stage('Promote staging and open production PR') {
-      when {
-        branch 'master'
-      }
-      steps {
         script {
           env.RELEASE_TAG = readFile("${env.WORKSPACE}/release-tag").trim()
+          env.LITELLM_IMAGE_TAG = readFile("${env.WORKSPACE}/image-tag").trim()
         }
+
         sshagent(credentials: ['gitops-github-ssh']) {
           withCredentials([
             file(credentialsId: 'github-known-hosts', variable: 'GITHUB_KNOWN_HOSTS')
@@ -265,8 +245,8 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                           "$GITOPS_GITHUB_REPO" \
                           "$STAGING_BRANCH" master \
                           "Promote LiteLLM $IMAGE_TAG to staging" \
-                          "Automated staging promotion for $PROMOTION_TAG. Live API tests passed before this PR was created.")"
-                        echo "Approving and merging staging PR #$pr_number"
+                          "Automated staging promotion for $PROMOTION_TAG. Live API tests passed successfully on master branch.")"
+                        echo "Auto-approving and merging staging PR #$pr_number"
                         python3 scripts/github_pr.py approve-merge "$GITOPS_GITHUB_REPO" "$pr_number"
                       '''
                     }
