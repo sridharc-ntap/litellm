@@ -6,13 +6,8 @@ def update_image_tag(file_path, new_tag):
         content = f.read()
 
     # Pattern matching image tag: tag: "v1.112.0" or tag: v1.112.0
-    pattern = r'(tag:\s*["\']?)[vV]?[0-9]+\.[0-9]+\.[0-9]+([\-][0-9A-Za-z.-]+)?(["\']?)'
-    new_content, count = re.subn(pattern, r'\g<1>' + new_tag + r'\g<3>', content)
-
-    if count == 0:
-        # Fallback regex for generic tag field under image block
-        pattern_fallback = r'(image:\s*\n\s*repository:.*\n\s*tag:\s*["\']?).*?(["\']?)'
-        new_content, count = re.subn(pattern_fallback, r'\g<1>' + new_tag + r'\g<2>', content)
+    pattern = r'(tag:\s*["\']?)[^"\']+(["\']?)'
+    new_content, count = re.subn(pattern, r'\g<1>' + new_tag + r'\g<2>', content)
 
     if count == 0:
         print(f"Error: Could not find image tag pattern in {file_path}", file=sys.stderr)
@@ -26,8 +21,8 @@ def update_production_revision(file_path, new_revision):
     with open(file_path, 'r') as f:
         content = f.read()
 
-    # Pattern matching targetRevision in Argo CD application manifest
-    pattern = r'(targetRevision:\s*["\']?).*?(["\']?)'
+    # Pattern matching targetRevision: "v1.0.6" or targetRevision: v1.0.6
+    pattern = r'(targetRevision:\s*["\']?)[^"\']+(["\']?)'
     new_content, count = re.subn(pattern, r'\g<1>' + new_revision + r'\g<2>', content)
 
     if count == 0:
