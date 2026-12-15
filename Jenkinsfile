@@ -26,10 +26,8 @@ pipeline {
   }
 
   environment {
-    LITELLM_GITHUB_REPO = 'sridharc-ntap/litellm'
-    GITOPS_GITHUB_REPO = 'sridharc-ntap/gitops'
-    LITELLM_GIT_SSH = 'sridharc-ntap@github.com:sridharc-ntap/litellm.git'
-    GITOPS_GIT_SSH = 'sridharc-ntap@github.com:sridharc-ntap/gitops.git'
+    LITELLM_GITHUB_REPO = 'sridharac-ntap/litellm'
+    GITOPS_GITHUB_REPO = 'sridharac-ntap/gitops'
     LITELLM_TEST_MODEL = 'gemini-3.5-flash-lite'
     LITELLM_TEST_BASE_URL = 'http://dev-litellm-gateway.litellm-dev.svc.cluster.local:4000'
   }
@@ -128,38 +126,41 @@ pipeline {
         branch 'master'
       }
       steps {
-        sshagent(credentials: ['litellm-github-ssh', 'gitops-github-ssh']) {
-          withCredentials([
-            file(credentialsId: 'github-known-hosts', variable: 'GITHUB_KNOWN_HOSTS')
-          ]) {
-            container('python') {
-              sh '''
-                set -eu
-                git config --global --add safe.directory "$PWD"
-                export GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$GITHUB_KNOWN_HOSTS -o StrictHostKeyChecking=yes"
-                git fetch --quiet --tags "$LITELLM_GIT_SSH"
+        withCredentials([
+          usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
+        ]) {
+          container('python') {
+            sh '''
+              set -eu
+              git config --global --add safe.directory "$PWD"
 
-                # Automatically extract image tag from dev values or default to latest tested version
-                if [ -f "gitops/deploy/helm/litellm/values/values-gcp-dev.yaml" ]; then
-                  extracted_tag="$(grep -E '^[[:space:]]*tag:' gitops/deploy/helm/litellm/values/values-gcp-dev.yaml | head -n1 | awk '{print $2}' | tr -d '"'"'"'"')"
-                  IMAGE_TAG="${extracted_tag:-v1.112.1}"
-                else
-                  IMAGE_TAG="v1.112.1"
-                fi
-                echo "Using validated Image Tag: $IMAGE_TAG"
-                printf '%s' "$IMAGE_TAG" > "$WORKSPACE/image-tag"
+              # Configure HTTPS auth URL for litellm
+              LITELLM_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${LITELLM_GITHUB_REPO}.git"
+              GITOPS_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITOPS_GITHUB_REPO}.git"
 
-                existing_tag="$(git tag --points-at "$GIT_COMMIT" | grep -E '^v1\\.0\\.[0-9]+$' | head -n 1 || true)"
-                if [ -n "$existing_tag" ]; then
-                  RELEASE_TAG="$existing_tag"
-                else
-                  all_tags="$(
-                  {
-                    git ls-remote --tags "$LITELLM_GIT_SSH"
-                    git ls-remote --tags "$GITOPS_GIT_SSH"
-                  } | awk '{ tag=$2; sub("refs/tags/", "", tag); sub(/\\^\\{\\}$/, "", tag); if (tag ~ /^v1\\.0\\.[0-9]+$/) print tag }' | sort -u
-                  )"
-                  RELEASE_TAG="$(printf '%s\\n' "$all_tags" | python3 -c '
+              git fetch --quiet --tags "$LITELLM_HTTPS_URL"
+
+              # Automatically extract image tag from dev values or default to latest tested version
+              if [ -f "gitops/deploy/helm/litellm/values/values-gcp-dev.yaml" ]; then
+                extracted_tag="$(grep -E '^[[:space:]]*tag:' gitops/deploy/helm/litellm/values/values-gcp-dev.yaml | head -n1 | awk '{print $2}' | tr -d '"'"'"'"')"
+                IMAGE_TAG="${extracted_tag:-v1.112.1}"
+              else
+                IMAGE_TAG="v1.112.1"
+              fi
+              echo "Using validated Image Tag: $IMAGE_TAG"
+              printf '%s' "$IMAGE_TAG" > "$WORKSPACE/image-tag"
+
+              existing_tag="$(git tag --points-at "$GIT_COMMIT" | grep -E '^v1\\.0\\.[0-9]+$' | head -n 1 || true)"
+              if [ -n "$existing_tag" ]; then
+                RELEASE_TAG="$existing_tag"
+              else
+                all_tags="$(
+                {
+                  git ls-remote --tags "$LITELLM_HTTPS_URL"
+                  git ls-remote --tags "$GITOPS_HTTPS_URL"
+                } | awk '{ tag=$2; sub("refs/tags/", "", tag); sub(/\\^\\{\\}$/, "", tag); if (tag ~ /^v1\\.0\\.[0-9]+$/) print tag }' | sort -u
+                )"
+                RELEASE_TAG="$(printf '%s\\n' "$all_tags" | python3 -c '
 import re
 import sys
 
@@ -170,18 +171,17 @@ for line in sys.stdin:
         patches.append(int(match.group(1)))
 print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
 ')"
-                fi
-                echo "Creating matching LiteLLM and GitOps release tag: $RELEASE_TAG"
+              fi
+              echo "Creating matching LiteLLM and GitOps release tag: $RELEASE_TAG"
 
-                git config user.name "Jenkins Release Bot"
-                git config user.email "jenkins@users.noreply.github.com"
-                if ! git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
-                  git tag -a "$RELEASE_TAG" -m "Validated LiteLLM release $RELEASE_TAG" "$GIT_COMMIT"
-                fi
-                git push "$LITELLM_GIT_SSH" "refs/tags/$RELEASE_TAG"
-                printf '%s' "$RELEASE_TAG" > "$WORKSPACE/release-tag"
-              '''
-            }
+              git config user.name "Jenkins Release Bot"
+              git config user.email "jenkins@users.noreply.github.com"
+              if ! git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+                git tag -a "$RELEASE_TAG" -m "Validated LiteLLM release $RELEASE_TAG" "$GIT_COMMIT"
+              fi
+              git push "$LITELLM_HTTPS_URL" "refs/tags/$RELEASE_TAG"
+              printf '%s' "$RELEASE_TAG" > "$WORKSPACE/release-tag"
+            '''
           }
         }
 
@@ -190,120 +190,118 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
           env.LITELLM_IMAGE_TAG = readFile("${env.WORKSPACE}/image-tag").trim()
         }
 
-        sshagent(credentials: ['gitops-github-ssh']) {
-          withCredentials([
-            file(credentialsId: 'github-known-hosts', variable: 'GITHUB_KNOWN_HOSTS')
-          ]) {
-            container('python') {
-              withEnv(["PROMOTION_TAG=${env.RELEASE_TAG}", "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"]) {
-                sh '''
-                  set -eu
-                  export GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$GITHUB_KNOWN_HOSTS -o StrictHostKeyChecking=yes"
-                  workdir="$WORKSPACE/gitops-staging-$BUILD_NUMBER"
-                  mkdir -p "$workdir"
-                  cd "$workdir"
-                  git clone --single-branch --branch master "$GITOPS_GIT_SSH" repo
-                  cd repo
-                  branch="promote/staging/$PROMOTION_TAG"
-                  git checkout -b "$branch"
-                  git config user.name "Jenkins Promotion Bot"
-                  git config user.email "jenkins@users.noreply.github.com"
-                  python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
-                    image deploy/helm/litellm/values/values-gcp-staging.yaml "$IMAGE_TAG"
+        withCredentials([
+          usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
+        ]) {
+          container('python') {
+            withEnv(["PROMOTION_TAG=${env.RELEASE_TAG}", "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"]) {
+              sh '''
+                set -eu
+                GITOPS_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITOPS_GITHUB_REPO}.git"
 
-                  if git diff --quiet; then
-                    echo "Staging already uses image $IMAGE_TAG; no staging PR is needed."
-                  else
-                    git add deploy/helm/litellm/values/values-gcp-staging.yaml
-                    git commit -m "ci: promote LiteLLM $IMAGE_TAG to staging"
-                    existing_ref="$(git ls-remote --heads origin "refs/heads/$branch" | awk 'NR == 1 { print $1 }')"
-                    if [ -n "$existing_ref" ]; then
-                      git push --force-with-lease="refs/heads/$branch:$existing_ref" origin "$branch"
-                    else
-                      git push origin "$branch"
-                    fi
-                    printf '%s' "$branch" > "$WORKSPACE/staging-branch"
-                  fi
-                '''
-              }
+                # ==========================
+                # STAGING PROMOTION
+                # ==========================
+                workdir="$WORKSPACE/gitops-staging-$BUILD_NUMBER"
+                mkdir -p "$workdir"
+                cd "$workdir"
+                git clone --single-branch --branch master "$GITOPS_HTTPS_URL" repo
+                cd repo
+                branch="promote/staging/$PROMOTION_TAG"
+                git checkout -b "$branch"
+                git config user.name "Jenkins Promotion Bot"
+                git config user.email "jenkins@users.noreply.github.com"
+                python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
+                  image deploy/helm/litellm/values/values-gcp-staging.yaml "$IMAGE_TAG"
 
-              script {
-                def stagingBranch = fileExists("${env.WORKSPACE}/staging-branch")
-                  ? readFile("${env.WORKSPACE}/staging-branch").trim()
-                  : ''
-                if (stagingBranch) {
-                  withEnv([
-                    "STAGING_BRANCH=${stagingBranch}",
-                    "PROMOTION_TAG=${env.RELEASE_TAG}",
-                    "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"
-                  ]) {
-                    withCredentials([
-                      usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
-                    ]) {
-                      sh '''
-                        set -eu
-                        pr_number="$(python3 scripts/github_pr.py open \
-                          "$GITOPS_GITHUB_REPO" \
-                          "$STAGING_BRANCH" master \
-                          "Promote LiteLLM $IMAGE_TAG to staging" \
-                          "Automated staging promotion for $PROMOTION_TAG. Live API tests passed successfully on master branch.")"
-                        echo "Auto-approving and merging staging PR #$pr_number"
-                        python3 scripts/github_pr.py approve-merge "$GITOPS_GITHUB_REPO" "$pr_number"
-                      '''
-                    }
-                  }
-                }
-              }
-
-              withEnv(["PROMOTION_TAG=${env.RELEASE_TAG}", "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"]) {
-                sh '''
-                  set -eu
-                  export GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$GITHUB_KNOWN_HOSTS -o StrictHostKeyChecking=yes"
-                  workdir="$WORKSPACE/gitops-prod-$BUILD_NUMBER"
-                  mkdir -p "$workdir"
-                  cd "$workdir"
-                  git clone --single-branch --branch master "$GITOPS_GIT_SSH" repo
-                  cd repo
-                  branch="promote/prod/$PROMOTION_TAG"
-                  git checkout -b "$branch"
-                  git config user.name "Jenkins Promotion Bot"
-                  git config user.email "jenkins@users.noreply.github.com"
-                  python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
-                    image deploy/helm/litellm/values/values-gcp-prod.yaml "$IMAGE_TAG"
-                  python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
-                    production-revision deploy/helm/litellm/applications/prod.yaml "$PROMOTION_TAG"
-                  git add deploy/helm/litellm/values/values-gcp-prod.yaml \
-                    deploy/helm/litellm/applications/prod.yaml
-                  git commit -m "ci/cd: promote LiteLLM $IMAGE_TAG to production"
-                  git tag -a "$PROMOTION_TAG" -m "LiteLLM production promotion $PROMOTION_TAG"
+                if git diff --quiet; then
+                  echo "Staging already uses image $IMAGE_TAG; no staging PR is needed."
+                else
+                  git add deploy/helm/litellm/values/values-gcp-staging.yaml
+                  git commit -m "ci: promote LiteLLM $IMAGE_TAG to staging"
                   existing_ref="$(git ls-remote --heads origin "refs/heads/$branch" | awk 'NR == 1 { print $1 }')"
                   if [ -n "$existing_ref" ]; then
                     git push --force-with-lease="refs/heads/$branch:$existing_ref" origin "$branch"
                   else
                     git push origin "$branch"
                   fi
-                  git push origin "refs/tags/$PROMOTION_TAG"
-                  printf '%s' "$branch" > "$WORKSPACE/prod-branch"
-                '''
-              }
+                  printf '%s' "$branch" > "$WORKSPACE/staging-branch"
+                fi
+              '''
+            }
 
-              withEnv([
-                "PROMOTION_TAG=${env.RELEASE_TAG}",
-                "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"
-              ]) {
-                withCredentials([
-                  usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
+            script {
+              def stagingBranch = fileExists("${env.WORKSPACE}/staging-branch")
+                ? readFile("${env.WORKSPACE}/staging-branch").trim()
+                : ''
+              if (stagingBranch) {
+                withEnv([
+                  "STAGING_BRANCH=${stagingBranch}",
+                  "PROMOTION_TAG=${env.RELEASE_TAG}",
+                  "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"
                 ]) {
                   sh '''
                     set -eu
-                    branch="$(cat "$WORKSPACE/prod-branch")"
-                    python3 scripts/github_pr.py open \
-                      "$GITOPS_GITHUB_REPO" "$branch" master \
-                      "PROD approval required: LiteLLM $IMAGE_TAG" \
-                      "Production promotion for $PROMOTION_TAG after staging soaking period. The production image tag and Argo CD source revision are updated in this PR. Human review and merge are required."
+                    pr_number="$(python3 scripts/github_pr.py open \
+                      "$GITOPS_GITHUB_REPO" \
+                      "$STAGING_BRANCH" master \
+                      "Promote LiteLLM $IMAGE_TAG to staging" \
+                      "Automated staging promotion for $PROMOTION_TAG. Live API tests passed successfully on master branch.")"
+                    echo "Auto-approving and merging staging PR #$pr_number"
+                    python3 scripts/github_pr.py approve-merge "$GITOPS_GITHUB_REPO" "$pr_number"
                   '''
                 }
               }
+            }
+
+            withEnv(["PROMOTION_TAG=${env.RELEASE_TAG}", "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"]) {
+              sh '''
+                set -eu
+                GITOPS_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITOPS_GITHUB_REPO}.git"
+
+                # ==========================
+                # PRODUCTION PROMOTION
+                # ==========================
+                workdir="$WORKSPACE/gitops-prod-$BUILD_NUMBER"
+                mkdir -p "$workdir"
+                cd "$workdir"
+                git clone --single-branch --branch master "$GITOPS_HTTPS_URL" repo
+                cd repo
+                branch="promote/prod/$PROMOTION_TAG"
+                git checkout -b "$branch"
+                git config user.name "Jenkins Promotion Bot"
+                git config user.email "jenkins@users.noreply.github.com"
+                python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
+                  image deploy/helm/litellm/values/values-gcp-prod.yaml "$IMAGE_TAG"
+                python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
+                  production-revision deploy/helm/litellm/applications/prod.yaml "$PROMOTION_TAG"
+                git add deploy/helm/litellm/values/values-gcp-prod.yaml \
+                  deploy/helm/litellm/applications/prod.yaml
+                git commit -m "ci/cd: promote LiteLLM $IMAGE_TAG to production"
+                git tag -a "$PROMOTION_TAG" -m "LiteLLM production promotion $PROMOTION_TAG"
+                existing_ref="$(git ls-remote --heads origin "refs/heads/$branch" | awk 'NR == 1 { print $1 }')"
+                if [ -n "$existing_ref" ]; then
+                  git push --force-with-lease="refs/heads/$branch:$existing_ref" origin "$branch"
+                else
+                  git push origin "$branch"
+                fi
+                git push origin "refs/tags/$PROMOTION_TAG"
+                printf '%s' "$branch" > "$WORKSPACE/prod-branch"
+              '''
+            }
+
+            withEnv([
+              "PROMOTION_TAG=${env.RELEASE_TAG}",
+              "IMAGE_TAG=${env.LITELLM_IMAGE_TAG}"
+            ]) {
+              sh '''
+                set -eu
+                branch="$(cat "$WORKSPACE/prod-branch")"
+                python3 scripts/github_pr.py open \
+                  "$GITOPS_GITHUB_REPO" "$branch" master \
+                  "PROD approval required: LiteLLM $IMAGE_TAG" \
+                  "Production promotion for $PROMOTION_TAG after staging soaking period. The production image tag and Argo CD source revision are updated in this PR. Human review and merge are required."
+              '''
             }
           }
         }
