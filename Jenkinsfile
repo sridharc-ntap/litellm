@@ -119,9 +119,9 @@ pipeline {
 
               if [ -f "gitops/deploy/helm/litellm/values/values-gcp-dev.yaml" ]; then
                 extracted_tag="$(grep -E '^[[:space:]]*tag:' gitops/deploy/helm/litellm/values/values-gcp-dev.yaml | head -n1 | awk '{print $2}' | tr -d '"'"'"'"')"
-                IMAGE_TAG="${extracted_tag:-v1.112.2}"
+                IMAGE_TAG="${extracted_tag:-v1.112.3}"
               else
-                IMAGE_TAG="v1.112.2"
+                IMAGE_TAG="v1.112.3"
               fi
               echo "Using validated Image Tag: $IMAGE_TAG"
               printf '%s' "$IMAGE_TAG" > "$WORKSPACE/image-tag"
@@ -247,10 +247,7 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                 git config user.email "jenkins@users.noreply.github.com"
                 python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
                   image deploy/helm/litellm/values/values-gcp-prod.yaml "$IMAGE_TAG"
-                python3 "$WORKSPACE/scripts/promote_gitops_values.py" \
-                  production-revision deploy/helm/litellm/applications/prod.yaml "$PROMOTION_TAG"
-                git add deploy/helm/litellm/values/values-gcp-prod.yaml \
-                  deploy/helm/litellm/applications/prod.yaml
+                git add deploy/helm/litellm/values/values-gcp-prod.yaml
                 git commit -m "ci/cd: promote LiteLLM $IMAGE_TAG to production"
                 git tag -a "$PROMOTION_TAG" -m "LiteLLM production promotion $PROMOTION_TAG"
                 existing_ref="$(git ls-remote --heads origin "refs/heads/$branch" | awk 'NR == 1 { print $1 }')"
