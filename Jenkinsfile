@@ -26,8 +26,8 @@ pipeline {
   }
 
   environment {
-    LITELLM_GITHUB_REPO = 'sridharc-ntap/litellm'
-    GITOPS_GITHUB_REPO = 'sridharc-ntap/gitops'
+    LITELLM_GITHUB_REPO = 'sridharac-ntap/litellm'
+    GITOPS_GITHUB_REPO = 'sridharac-ntap/gitops'
     LITELLM_TEST_MODEL = 'gemini-3.5-flash-lite'
     LITELLM_TEST_BASE_URL = 'http://dev-litellm-gateway.litellm-dev.svc.cluster.local:4000'
   }
@@ -99,28 +99,6 @@ pipeline {
       }
     }
 
-    stage('Create dev to master PR') {
-      when {
-        branch 'dev'
-      }
-      steps {
-        container('python') {
-          withCredentials([
-            usernamePassword(credentialsId: 'github-credentials', usernameVariable: 'GITHUB_USER', passwordVariable: 'GITHUB_TOKEN')
-          ]) {
-            sh '''
-              set -eu
-              python3 scripts/github_pr.py open \
-                "$LITELLM_GITHUB_REPO" \
-                dev master \
-                "Promote tested dev to master" \
-                "Automatically created after the LiteLLM Chat Completions API tests passed."
-            '''
-          }
-        }
-      }
-    }
-
     stage('Tag and Promote (Master Branch)') {
       when {
         branch 'master'
@@ -134,13 +112,11 @@ pipeline {
               set -eu
               git config --global --add safe.directory "$PWD"
 
-              # Configure HTTPS auth URL for litellm
               LITELLM_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${LITELLM_GITHUB_REPO}.git"
               GITOPS_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITOPS_GITHUB_REPO}.git"
 
               git fetch --quiet --tags "$LITELLM_HTTPS_URL"
 
-              # Automatically extract image tag from dev values or default to latest tested version
               if [ -f "gitops/deploy/helm/litellm/values/values-gcp-dev.yaml" ]; then
                 extracted_tag="$(grep -E '^[[:space:]]*tag:' gitops/deploy/helm/litellm/values/values-gcp-dev.yaml | head -n1 | awk '{print $2}' | tr -d '"'"'"'"')"
                 IMAGE_TAG="${extracted_tag:-v1.112.1}"
@@ -200,7 +176,7 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                 GITOPS_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITOPS_GITHUB_REPO}.git"
 
                 # ==========================
-                # STAGING PROMOTION
+                # STAGING PROMOTION PR
                 # ==========================
                 workdir="$WORKSPACE/gitops-staging-$BUILD_NUMBER"
                 mkdir -p "$workdir"
@@ -242,13 +218,11 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                 ]) {
                   sh '''
                     set -eu
-                    pr_number="$(python3 scripts/github_pr.py open \
+                    python3 scripts/github_pr.py open \
                       "$GITOPS_GITHUB_REPO" \
                       "$STAGING_BRANCH" master \
-                      "Promote LiteLLM $IMAGE_TAG to staging" \
-                      "Automated staging promotion for $PROMOTION_TAG. Live API tests passed successfully on master branch.")"
-                    echo "Auto-approving and merging staging PR #$pr_number"
-                    python3 scripts/github_pr.py approve-merge "$GITOPS_GITHUB_REPO" "$pr_number"
+                      "Staging approval required: LiteLLM $IMAGE_TAG" \
+                      "Automated staging promotion PR for $PROMOTION_TAG. Live API tests passed successfully on master branch. Human review and merge are required."
                   '''
                 }
               }
@@ -260,7 +234,7 @@ print(f"v1.0.{max(patches) + 1}" if patches else "v1.0.0")
                 GITOPS_HTTPS_URL="https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITOPS_GITHUB_REPO}.git"
 
                 # ==========================
-                # PRODUCTION PROMOTION
+                # PRODUCTION PROMOTION PR
                 # ==========================
                 workdir="$WORKSPACE/gitops-prod-$BUILD_NUMBER"
                 mkdir -p "$workdir"
