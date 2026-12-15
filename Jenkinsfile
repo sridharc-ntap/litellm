@@ -135,6 +135,7 @@ pipeline {
             container('python') {
               sh '''
                 set -eu
+                git config --global --add safe.directory "$PWD"
                 export GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$GITHUB_KNOWN_HOSTS -o StrictHostKeyChecking=yes"
                 git fetch --quiet --tags "$LITELLM_GIT_SSH"
 
