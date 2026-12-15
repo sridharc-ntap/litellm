@@ -26,8 +26,8 @@ pipeline {
   }
 
   environment {
-    LITELLM_GITHUB_REPO = 'sridharac-ntap/litellm'
-    GITOPS_GITHUB_REPO = 'sridharac-ntap/gitops'
+    LITELLM_GITHUB_REPO = 'sridharc-ntap/litellm'
+    GITOPS_GITHUB_REPO = 'sridharc-ntap/gitops'
     LITELLM_TEST_MODEL = 'gemini-3.5-flash-lite'
     LITELLM_TEST_BASE_URL = 'http://dev-litellm-gateway.litellm-dev.svc.cluster.local:4000'
   }
