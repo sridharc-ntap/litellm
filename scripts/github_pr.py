@@ -60,27 +60,9 @@ def open_pr(repo, head, base, title, body):
     pr_number = res.get("number")
     print(pr_number)
 
-def approve_merge(repo, pr_number):
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GITHUB_APPROVER_TOKEN")
-    if not token:
-        print("Error: GITHUB_TOKEN or GITHUB_APPROVER_TOKEN is required", file=sys.stderr)
-        sys.exit(1)
-
-    base_url = f"{get_api_base(repo)}/pulls/{pr_number}"
-
-    # 1. Approve PR
-    approval_url = f"{base_url}/reviews"
-    github_request(approval_url, method="POST", data={"event": "APPROVE", "body": "Approved by Jenkins automated GitOps staging promotion pipeline."}, token=token)
-    print(f"Approved PR #{pr_number}")
-
-    # 2. Merge PR
-    merge_url = f"{base_url}/merge"
-    github_request(merge_url, method="PUT", data={"commit_title": f"Auto-merging staging promotion PR #{pr_number}"}, token=token)
-    print(f"Successfully merged PR #{pr_number}")
-
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        print("Usage: python3 github_pr.py [status|open|approve-merge] ...", file=sys.stderr)
+        print("Usage: python3 github_pr.py [status|open] ...", file=sys.stderr)
         sys.exit(1)
 
     cmd = sys.argv[1]
@@ -96,12 +78,6 @@ if __name__ == "__main__":
             print("Usage: python3 github_pr.py open <repo> <head> <base> <title> <body>", file=sys.stderr)
             sys.exit(1)
         open_pr(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5], sys.argv[6])
-    elif cmd == "approve-merge":
-        # python3 github_pr.py approve-merge <repo> <pr_number>
-        if len(sys.argv) < 4:
-            print("Usage: python3 github_pr.py approve-merge <repo> <pr_number>", file=sys.stderr)
-            sys.exit(1)
-        approve_merge(sys.argv[2], sys.argv[3])
     else:
         print(f"Unknown command: {cmd}", file=sys.stderr)
         sys.exit(1)
