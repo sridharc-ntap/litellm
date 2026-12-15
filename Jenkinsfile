@@ -119,9 +119,9 @@ pipeline {
 
               if [ -f "gitops/deploy/helm/litellm/values/values-gcp-dev.yaml" ]; then
                 extracted_tag="$(grep -E '^[[:space:]]*tag:' gitops/deploy/helm/litellm/values/values-gcp-dev.yaml | head -n1 | awk '{print $2}' | tr -d '"'"'"'"')"
-                IMAGE_TAG="${extracted_tag:-v1.112.1}"
+                IMAGE_TAG="${extracted_tag:-v1.112.2}"
               else
-                IMAGE_TAG="v1.112.1"
+                IMAGE_TAG="v1.112.2"
               fi
               echo "Using validated Image Tag: $IMAGE_TAG"
               printf '%s' "$IMAGE_TAG" > "$WORKSPACE/image-tag"
