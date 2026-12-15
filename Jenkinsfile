@@ -7,9 +7,6 @@ metadata:
 spec:
   serviceAccountName: jenkins-agent
   containers:
-    - name: jnlp
-      image: jenkins/inbound-agent:latest-jdk21
-      tty: true
     - name: python
       image: python:3.12-alpine
       command: ['sh', '-c', 'apk add --no-cache git openssh-client && cat']
@@ -29,10 +26,10 @@ pipeline {
   }
 
   environment {
-    LITELLM_GITHUB_REPO = 'sridharac-ntap/litellm'
-    GITOPS_GITHUB_REPO = 'sridharac-ntap/gitops'
-    LITELLM_GIT_SSH = 'git@github.com:sridharac-ntap/litellm.git'
-    GITOPS_GIT_SSH = 'git@github.com:sridharac-ntap/gitops.git'
+    LITELLM_GITHUB_REPO = 'sridharc-ntap/litellm'
+    GITOPS_GITHUB_REPO = 'sridharc-ntap/gitops'
+    LITELLM_GIT_SSH = 'git@github.com:sridharc-ntap/litellm.git'
+    GITOPS_GIT_SSH = 'git@github.com:sridharc-ntap/gitops.git'
     LITELLM_TEST_MODEL = 'gemini-3.5-flash-lite'
     LITELLM_TEST_BASE_URL = 'http://dev-litellm-gateway.litellm-dev.svc.cluster.local:4000'
   }
